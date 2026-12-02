@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Happy Birthday Akshita</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+      font-family: "Consolas", "Courier New", monospace;
+      color: #fff;
+      user-select: none;
+    }
+
+    canvas {
+      display: block;
+      transition: filter 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Soft bokeh blur when the personal letter is open */
+    body.note-open canvas {
+      filter: blur(7px) brightness(0.42);
+      transform: scale(1.02);
+    }
+
+    /* =====================================================
+       AESTHETIC BREATHING & GLOWING COLLAGE BUTTON
+       ===================================================== */
+    #collage-link {
+      position: fixed;
+      top: 20px;
+      right: 22px;
+      z-index: 20;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      background: rgba(14, 14, 16, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: rgba(255, 255, 255, 0.92);
+      text-decoration: none;
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      will-change: transform, box-shadow;
+      transition: color 0.25s ease, opacity 0.35s ease,
+                  border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+      animation: collageBreathe 2.8s ease-in-out 2.2s infinite;
+    }
+
+    /* Soft radiating aura ring to gently catch peripheral vision */
+    #collage-link::after {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      pointer-events: none;
+      opacity: 0;
+      animation: collageHalo 2.8s cubic-bezier(0.22, 1, 0.36, 1) 2.2s infinite;
+    }
+
+    #collage-link:hover {
+      animation: none;
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.92);
+      box-shadow:
+        0 0 24px rgba(255, 255, 255, 0.45),
+        0 0 48px rgba(255, 255, 255, 0.2),
+        inset 0 0 12px rgba(255, 255, 255, 0.16);
+      transform: scale(1.07);
+    }
+
+    #collage-link:hover::after {
+      animation: none;
+      opacity: 0;
+    }
+
+    #collage-link .spark {
+      font-size: 11px;
+      opacity: 0.9;
+      text-shadow: 0 0 10px rgba(255, 255, 255, 0.75);
+    }
+
+    body.note-open #collage-link {
+      animation-play-state: paused;
+      opacity: 0.18;
+      pointer-events: none;
+    }
+
+    body.note-open #collage-link::after {
+      animation-play-state: paused;
+    }
+
+    @keyframes collageBreathe {
+      0%, 100% {
+        transform: scale(1);
+        border-color: rgba(255, 255, 255, 0.28);
+        box-shadow:
+          0 0 12px rgba(255, 255, 255, 0.12),
+          inset 0 0 6px rgba(255, 255, 255, 0.04);
+      }
+      50% {
+        transform: scale(1.065);
+        border-color: rgba(255, 255, 255, 0.82);
+        box-shadow:
+          0 0 24px rgba(255, 255, 255, 0.42),
+          0 0 46px rgba(255, 255, 255, 0.18),
+          inset 0 0 12px rgba(255, 255, 255, 0.14);
+      }
+    }
+
+    @keyframes collageHalo {
+      0% {
+        transform: scale(1);
+        opacity: 0;
+      }
+      35% {
+        transform: scale(1.02);
+        opacity: 0.42;
+      }
+      100% {
+        transform: scale(1.22, 1.48);
+        opacity: 0;
+      }
+    }
+
+    /* =====================================================
+       BOTTOM HUD & MINIMAL 3-CONTROL BAR
+       ===================================================== */
+    #bottom-hud {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 28px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.94) 45%, rgba(0, 0, 0, 0));
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.4s ease;
+    }
+
+    body.note-open #bottom-hud {
+      opacity: 0.25;
+    }
+
+    #birthday-wrap {
+      text-align: center;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+    }
+
+    #birthday-wrap.visible {
+      opacity: 1;
+    }
+
+    #birthday-text {
+      font-size: clamp(13px, 2vw, 20px);
+      letter-spacing: 0.34em;
+      color: rgba(255, 255, 255, 0.92);
+      text-shadow: 0 0 14px rgba(255, 255, 255, 0.32);
+      padding-left: 0.34em;
+    }
+
+    #cursor {
+      display: inline-block;
+      margin-left: 2px;
+      color: rgba(255, 255, 255, 0.75);
+      animation: blink 1s steps(1) infinite;
+    }
+
+    #birthday-sub {
+      margin-top: 4px;
+      font-size: 10px;
+      letter-spacing: 0.25em;
+      color: rgba(255, 255, 255, 0.38);
+      text-transform: uppercase;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    #controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 6px 14px;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: rgba(255, 255, 255, 0.4);
+      pointer-events: auto;
+    }
+
+    .cmd-btn {
+      position: relative;
+      background: none;
+      border: none;
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      padding: 2px 4px;
+      transition: color 0.2s ease;
+    }
+
+    .cmd-btn:hover {
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    .cmd-btn.active {
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    kbd {
+      font-family: inherit;
+      font-size: 9px;
+      padding: 1px 5px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 3px;
+      color: rgba(255, 255, 255, 0.72);
+      background: rgba(255, 255, 255, 0.04);
+      transition: border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .cmd-btn.active kbd {
+      border-color: rgba(255, 255, 255, 0.6);
+      color: #fff;
+    }
+
+    .note-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 8px #fff;
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+
+    .note-dot.unread {
+      opacity: 1;
+      animation: dotPulse 1.8s ease-in-out infinite;
+    }
+
+    @keyframes dotPulse {
+      0%, 100% { transform: scale(0.85); opacity: 0.45; }
+      50% { transform: scale(1.25); opacity: 1; }
+    }
+
+    /* =====================================================
+       FROSTED TERMINAL BIRTHDAY LETTER OVERLAY
+       ===================================================== */
+    #note-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #note-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #note-card {
+      width: 100%;
+      max-width: 520px;
+      background: rgba(10, 10, 10, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85),
+                  inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      padding: 22px 26px 24px;
+      transform: translateY(14px) scale(0.98);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #note-overlay.open #note-card {
+      transform: translateY(0) scale(1);
+    }
+
+    #note-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      color: rgba(255, 255, 255, 0.48);
+    }
+
+    #note-close {
+      background: none;
+      border: none;
+      color: rgba(255, 255, 255, 0.55);
+      font: inherit;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: color 0.2s ease;
+    }
+
+    #note-close:hover {
+      color: #fff;
+    }
+
+    #note-body {
+      font-size: clamp(12.5px, 1.5vw, 14px);
+      line-height: 1.85;
+      letter-spacing: 0.03em;
+      color: rgba(255, 255, 255, 0.88);
+      min-height: 150px;
+      white-space: pre-wrap;
+      user-select: text;
+    }
+
+    #note-cursor {
+      display: inline-block;
+      width: 7px;
+      height: 14px;
+      background: rgba(255, 255, 255, 0.8);
+      vertical-align: -2px;
+      margin-left: 2px;
+      animation: blink 0.9s steps(1) infinite;
+    }
+
+    #note-footer {
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      color: rgba(255, 255, 255, 0.35);
+    }
+
+    @media (max-width: 600px) {
+      #collage-link {
+        top: 14px;
+        right: 14px;
+        padding: 7px 13px;
+        font-size: 9px;
+      }
+      #controls-bar {
+        gap: 6px 10px;
+        font-size: 9px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="asciiCanvas"></canvas>
+
+  <!-- Breathing & Glowing Collage Button -->
+  <a id="collage-link" href="collage.html">
+    <span class="spark">✦</span> Collage <kbd>G</kbd>
+  </a>
+
+  <!-- Typewriter Birthday Letter Overlay -->
+  <div id="note-overlay" aria-hidden="true">
+    <div id="note-card">
+      <div id="note-header">
+        <span>// PERSONAL_NOTE.TXT</span>
+        <button id="note-close" type="button"><kbd>ESC</kbd> CLOSE</button>
+      </div>
+      <div id="note-body"><span id="note-typed"></span><span id="note-cursor"></span></div>
+      <div id="note-footer">
+        <span id="note-status">TRANSMITTING...</span>
+        <span id="note-signoff"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Wish & Minimal Command Bar -->
+  <div id="bottom-hud">
+    <div id="birthday-wrap">
+      <div><span id="birthday-text"></span><span id="cursor">_</span></div>
+      <div id="birthday-sub"></div>
+    </div>
+
+    <div id="controls-bar">
+      <button class="cmd-btn" data-key="n" id="btn-note">
+        <kbd>N</kbd> Note <span class="note-dot" id="note-dot"></span>
+      </button>
+      <button class="cmd-btn active" data-key=" "><kbd>SPACE</kbd> <span id="lbl-zoom">Zoom: AUTO</span></button>
+      <button class="cmd-btn active" data-key="s"><kbd>S</kbd> Scan: <span id="lbl-scan">ON</span></button>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
