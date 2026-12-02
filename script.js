@@ -25,8 +25,9 @@ const CONFIG = {
   noteSignoff: "— from Pritvi ",
 
   // 5. Detail & Local Contrast Tuning (gives crisp eyes, brows, nose & lips)
-  fontSize: 3,           // Try 5.0 for ultra-fine detail, 6.2 for chunkier retro video look
+  fontSize: 3,             // Try 5.0 for ultra-fine detail, 6.2 for chunkier retro video look
   maxGridSlots: 15000,     // Keeps 60 FPS smooth on large displays
+  mobileGridSlots: 14000,  // Matches desktop facial detail on mobile screens
   charWidthRatio: 0.62,
   charHeightRatio: 0.90,
   blackCutoff: 0.035,
@@ -37,7 +38,8 @@ const CONFIG = {
   // 6. Automatic Zoom & Eye-Glide Camera (calibrated to the cropped face)
   autoEyePan: true,
   eyePanDelay: 2900,
-  eyeZoomLevel: 1.75,      // Tight, legible close-up glide across her eyes
+  eyeZoomLevel: 1.75,      // Tight, legible close-up glide across her eyes (desktop)
+  mobileEyeZoomLevel: 1.58,// Slightly wider close-up so both eyes stay framed on narrow phones
   eyeStartX: 0.41,         // Viewer-left eye inside crop
   eyeEndX: 0.56,           // Viewer-right eye inside crop
   eyeStartY: 0.36,         // Left eye height
@@ -54,6 +56,7 @@ const CONFIG = {
 
   // 8. Local-Only Cursor/Touch Ripple Physics
   mouseRadius: 85,
+  mobileTouchRadius: 62,
   mouseForce: 1300,
   springK: 155,
   damping: 15
@@ -108,6 +111,7 @@ let spriteH = 16;
 let activeFontSize = CONFIG.fontSize;
 let activeCharW = 4;
 let activeCharH = 5;
+let activeIsMobile = false;
 
 let cells = [];
 let gridIndex = null;
@@ -123,6 +127,9 @@ let notePausedAt = 0;
 let decodeTimeout = null;
 let decodeInterval = null;
 let typeTimeout = null;
+let resizeTimer = null;
+let lastViewportW = 0;
+let lastViewportH = 0;
 
 let portraitBounds = { x: 0, y: 0, w: 1, h: 1 };
 const camera = { x: 0, y: 0 };
@@ -181,14 +188,15 @@ function separableBoxBlur(src, width, height, radius) {
 }
 
 /* =========================================================
-   PRE-RENDERED GLYPH ATLAS WITH PERCEPTUAL SIZE + WEIGHT SCALING
+   PRE-RENDERED GLYPH ATLAS (SCALED FOR HIGH-DPI MOBILE SCREENS)
    ========================================================= */
-function buildGlyphAtlas(fontSize, charW, charH) {
+function buildGlyphAtlas(fontSize, charW, charH, dpr = 1.5) {
   const drawW = charW * SPRITE_PAD;
   const drawH = charH * SPRITE_PAD;
+  const atlasScale = Math.max(ATLAS_SCALE, dpr * 2.0);
 
-  spriteW = Math.ceil(drawW * ATLAS_SCALE);
-  spriteH = Math.ceil(drawH * ATLAS_SCALE);
+  spriteW = Math.ceil(drawW * atlasScale);
+  spriteH = Math.ceil(drawH * atlasScale);
 
   glyphAtlas = document.createElement("canvas");
   glyphAtlas.width = spriteW * ALL_CHARS.length;
@@ -207,7 +215,7 @@ function buildGlyphAtlas(fontSize, charW, charH) {
     // Scale both weight and font size with brightness so bright facial planes feel solid like the video
     const sizeScale = isHybrid ? 0.72 + t * 0.44 : 0.90 + t * 0.22;
     const weight = lvl >= 14 ? "700" : "400";
-    const scaledFont = fontSize * ATLAS_SCALE * sizeScale;
+    const scaledFont = fontSize * atlasScale * sizeScale;
 
     actx.font = `${weight} ${scaledFont}px "Consolas", "Courier New", monospace`;
     actx.fillStyle = `rgb(${shade},${shade},${shade})`;
@@ -392,15 +400,24 @@ function showStatus(message) {
 }
 
 function buildGrid(img) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+  const isMobile = vw < 768;
+
+  activeIsMobile = isMobile;
+  lastViewportW = vw;
+  lastViewportH = vh;
+
+  // Phones have narrow CSS width (~390px) but high physical pixel density (2.5x–3x)
+  const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 3 : 1.5);
 
   canvas.width = Math.round(vw * dpr);
   canvas.height = Math.round(vh * dpr);
   canvas.style.width = `${vw}px`;
   canvas.style.height = `${vh}px`;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
 
   // Source crop rectangle focusing tightly on head, face, hair, and hands
   const sx = Math.round(img.width * CONFIG.crop.x);
@@ -409,8 +426,8 @@ function buildGrid(img) {
   const sh = Math.max(16, Math.round(img.height * CONFIG.crop.h));
   const cropAspect = sw / sh;
 
-  const hudReserve = 78;
-  const maxW = vw * 0.90;
+  const hudReserve = isMobile ? 92 : 78;
+  const maxW = vw * (isMobile ? 0.96 : 0.90);
   const maxH = (vh - hudReserve) * 0.92;
 
   let renderW = maxW;
@@ -421,18 +438,19 @@ function buildGrid(img) {
   }
 
   let fontSize = CONFIG.fontSize;
+  const slotCap = isMobile ? CONFIG.mobileGridSlots : CONFIG.maxGridSlots;
   const estSlots =
     (renderW / (fontSize * CONFIG.charWidthRatio)) *
     (renderH / (fontSize * CONFIG.charHeightRatio));
-  if (estSlots > CONFIG.maxGridSlots) {
-    fontSize *= Math.sqrt(estSlots / CONFIG.maxGridSlots);
+  if (estSlots > slotCap) {
+    fontSize *= Math.sqrt(estSlots / slotCap);
   }
 
   activeFontSize = fontSize;
   activeCharW = activeFontSize * CONFIG.charWidthRatio;
   activeCharH = activeFontSize * CONFIG.charHeightRatio;
 
-  buildGlyphAtlas(activeFontSize, activeCharW, activeCharH);
+  buildGlyphAtlas(activeFontSize, activeCharW, activeCharH, dpr);
 
   gridCols = Math.max(20, Math.floor(renderW / activeCharW));
   gridRows = Math.max(20, Math.floor(renderH / activeCharH));
@@ -579,6 +597,7 @@ function render(now) {
 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+  const eyeZoom = activeIsMobile ? CONFIG.mobileEyeZoomLevel : CONFIG.eyeZoomLevel;
 
   let targetCamX = vw * 0.5;
   let targetCamY = vh * 0.5;
@@ -594,17 +613,17 @@ function render(now) {
 
     if (u < 0.22) {
       const t = smoothstep(u / 0.22);
-      state.targetZoom = 1 + (CONFIG.eyeZoomLevel - 1) * t;
+      state.targetZoom = 1 + (eyeZoom - 1) * t;
       targetCamX = vw * 0.5 + (leftEyeX - vw * 0.5) * t;
       targetCamY = vh * 0.5 + (leftEyeY - vh * 0.5) * t;
     } else if (u < 0.72) {
       const t = smoothstep((u - 0.22) / 0.50);
-      state.targetZoom = CONFIG.eyeZoomLevel + Math.sin(t * Math.PI) * 0.06;
+      state.targetZoom = eyeZoom + Math.sin(t * Math.PI) * 0.06;
       targetCamX = leftEyeX + (rightEyeX - leftEyeX) * t;
       targetCamY = leftEyeY + (rightEyeY - leftEyeY) * t;
     } else if (u < 0.90) {
       const t = smoothstep((u - 0.72) / 0.18);
-      state.targetZoom = CONFIG.eyeZoomLevel + (1 - CONFIG.eyeZoomLevel) * t;
+      state.targetZoom = eyeZoom + (1 - eyeZoom) * t;
       targetCamX = rightEyeX + (vw * 0.5 - rightEyeX) * t;
       targetCamY = rightEyeY + (vh * 0.5 - rightEyeY) * t;
     } else {
@@ -622,11 +641,11 @@ function render(now) {
   camera.x += (targetCamX - camera.x) * easeRate;
   camera.y += (targetCamY - camera.y) * easeRate;
 
-  // 1. LOCAL BOUNDING-BOX HOVER PHYSICS
+  // 1. LOCAL BOUNDING-BOX HOVER / TOUCH PHYSICS
   if (mouse.active && gridIndex) {
     const worldMouseX = (mouse.x - vw * 0.5) / state.zoom + camera.x;
     const worldMouseY = (mouse.y - vh * 0.5) / state.zoom + camera.y;
-    const r = CONFIG.mouseRadius;
+    const r = activeIsMobile ? CONFIG.mobileTouchRadius : CONFIG.mouseRadius;
     const rSq = r * r;
     const pad = r + 24;
 
@@ -849,6 +868,14 @@ window.addEventListener("mouseleave", () => {
   mouse.active = false;
 });
 
+window.addEventListener("touchstart", (e) => {
+  if (e.touches.length > 0 && !e.target.closest("#controls-bar, #collage-link, #note-overlay")) {
+    mouse.x = e.touches[0].clientX;
+    mouse.y = e.touches[0].clientY;
+    mouse.active = true;
+  }
+}, { passive: true });
+
 window.addEventListener("touchmove", (e) => {
   if (e.touches.length > 0) {
     mouse.x = e.touches[0].clientX;
@@ -861,6 +888,10 @@ window.addEventListener("touchend", () => {
   mouse.active = false;
 });
 
+window.addEventListener("touchcancel", () => {
+  mouse.active = false;
+});
+
 window.addEventListener("wheel", (e) => {
   if (state.noteOpen) return;
   e.preventDefault();
@@ -870,7 +901,13 @@ window.addEventListener("wheel", (e) => {
 }, { passive: false });
 
 window.addEventListener("resize", () => {
-  if (loadedImage) buildGrid(loadedImage);
+  if (!loadedImage) return;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  // Ignore minor mobile address-bar show/hide height shifts
+  if (Math.abs(vw - lastViewportW) < 2 && Math.abs(vh - lastViewportH) < 120) return;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => buildGrid(loadedImage), 160);
 });
 
 window.addEventListener("dragover", (e) => e.preventDefault());
